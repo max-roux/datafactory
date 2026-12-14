@@ -1,61 +1,76 @@
 ---
 name: schedule-in-airflow
-description: Schedule a dlt pipeline and its downstream dbt models as an Airflow DAG (dlt PipelineTasksGroup + dbt build), with secrets from Airflow, retries and freshness alerts. Use when the gold layer should refresh on the team's Airflow instead of Snowflake-native scheduling. Not part of the dltHub harness; added for a dlt + dbt + Airflow stack.
+description: Schedule ingestion and dbt as two Airflow DAGs in the ingestion/orchestration repo - an ingestion DAG running the ingestion image as a Kubernetes pod and marking its raw data updated (Dataset), and a dbt DAG that waits for that Dataset and runs the dbt repo's image for the domain. Use when a pipeline or model needs to run on a schedule.
 ---
 
 # Schedule in Airflow
 
-Follow the repo's existing DAG conventions (folder, naming, owners, tags, pools)
-before this template.
+DAGs live in the **ingestion/orchestration repo** of the domain. Read
+`## Platform → Orchestration` in CLAUDE.md for the Airflow version, image registry
+and DAG folder. Follow the repo's existing DAG conventions (owners, tags, pools,
+retries, alerting) over this template.
 
-```python
-# dags/<source>_to_gold.py
-import pendulum
-from airflow.decorators import dag
-from airflow.operators.bash import BashOperator
-from dlt.helpers.airflow_helper import PipelineTasksGroup
-import dlt
+## Shape: two DAGs, joined by a Dataset
 
-@dag(
-    schedule="0 * * * *",
-    start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
-    catchup=False,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": pendulum.duration(minutes=5)},
-    tags=["dlt", "<source>"],
-)
-def servicenow_to_gold():
-    tasks = PipelineTasksGroup(
-        "servicenow", use_data_folder=False, wipe_local_data=True
-    )
-    from pipelines.servicenow_pipeline import make_source  # adapt to repo layout
-    pipeline = dlt.pipeline(
-        pipeline_name="servicenow",
-        destination="snowflake",
-        dataset_name="SERVICENOW",
-    )
-    load = tasks.add_run(
-        pipeline, make_source(), decompose="none", trigger_rule="all_done", retries=0
-    )
-
-    dbt_build = BashOperator(
-        task_id="dbt_build_incident_backlog",
-        bash_command="cd /opt/airflow/dbt && dbt build --target prod --select +marts.incident_backlog",
-    )
-    tasks >> dbt_build
-
-servicenow_to_gold()
+```
+ingest_<source>  (schedule: cron)  ──outlet──▶  Dataset("snowflake://<PROD_DB>/<SOURCE>_RAW")
+dbt_<domain>     (schedule: [that Dataset, …])  runs: dbt build --select <domain folder>+ --target prod
 ```
 
-If the repo uses Astronomer Cosmos for dbt, use a `DbtTaskGroup` instead of BashOperator.
+This keeps loading and transforming separately owned and separately retriable,
+and a failed load never starts a dbt run on half-loaded data.
 
-## Secrets
+## Template (Airflow 2.10, `Dataset`)
 
-dlt reads the Airflow Variable `dlt_secrets_toml` (a TOML blob) or env vars.
-List the required keys in the PR; the platform team sets them. Never put them in the DAG.
+```python
+import pendulum
+from airflow import DAG, Dataset
+from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 
-## Checks before PR
+RAW = Dataset("snowflake://<PROD_DB>/<SOURCE>_RAW")
+REGISTRY = "<image_registry from CLAUDE.md>"
+DEFAULTS = {"retries": 2, "retry_delay": pendulum.duration(minutes=5)}
 
-- `python -c "import dags.<file>"` (or `airflow dags test <dag_id>` locally if available)
-- `decompose`: `"none"` for small sources, `"serialize"` / `"parallel"` for many resources
-- Make sure the same models aren't also on dynamic tables or a Snowflake task
+with DAG("ingest_<source>", schedule="0 5 * * *", start_date=pendulum.datetime(2026, 1, 1, tz="Europe/Copenhagen"),
+         catchup=False, max_active_runs=1, default_args=DEFAULTS, tags=["ingestion", "<domain>"]):
+    KubernetesPodOperator(
+        task_id="load",
+        image=f"{REGISTRY}/<domain>-ingestion:<pinned tag>",
+        cmds=["python", "-m", "pipelines.<source>.pipeline"],
+        env_vars={"DLT_DESTINATION": "snowflake", "DLT_DATASET": "<SOURCE>_RAW"},
+        # service credentials come from the platform's vault-backed secrets: see setup-secrets
+        outlets=[RAW],
+    )
+
+with DAG("dbt_<domain>", schedule=[RAW], start_date=pendulum.datetime(2026, 1, 1, tz="Europe/Copenhagen"),
+         catchup=False, max_active_runs=1, default_args=DEFAULTS, tags=["dbt", "<domain>"]):
+    KubernetesPodOperator(
+        task_id="dbt_build",
+        image=f"{REGISTRY}/<domain>-dbt:<pinned tag>",
+        cmds=["dbt", "build", "--target", "prod", "--select", "<domain folder>+"],
+    )
+```
+
+The pod running dbt should upload `target/manifest.json` after a successful build
+to the location named in `prod_manifest`, so slim CI in the dbt repo has fresh
+prod state. Agree that location with the platform team. Until then,
+`prod_manifest` stays `UNKNOWN`.
+
+**Airflow 3:** `Dataset` is renamed `Asset` (`from airflow.sdk import Asset`), and
+`outlets` and `schedule` accept `Asset`. If `airflow_version` is `UNKNOWN`, keep
+the 2.10 form and say so in the PR.
+
+## Images
+
+- One image per repo, built by CI on merge and tagged with the git sha. DAGs pin
+  the tag, never `latest`.
+- Python packages come from the Artifactory mirror at build time. Nothing is
+  downloaded at run time.
+
+## Checks before the PR
+
+- The DAG parses: `python -c "import <dag module>"`, or `airflow dags test` if
+  available locally.
+- `max_active_runs=1` on both DAGs. Retries on the load only where the source is
+  idempotent (dlt merge is).
+- The same models are not also scheduled anywhere else.

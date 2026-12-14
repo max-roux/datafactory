@@ -43,20 +43,32 @@ else and leaves the normal permission flow in charge.
 
 ## Skills
 
+Every project declares its platform facts (environments, roles, Airflow version,
+dbt conventions, prod manifest location) in its own `CLAUDE.md`. The template is
+in `docs/standards/platform-facts.md`. The skills read those facts and never
+hard-code organisation-specific values.
+
+Each domain has **two repos**: an ingestion and orchestration repo (dlt, raw
+contracts, Airflow DAGs) and a dbt repo (models, contracts on published marts).
+
 | Layer | Skills |
 |---|---|
-| **Router** | `start-value-stream`: picks the stream from your goal and walks its stations and approvals |
-| **Stations** | `run-station`: runs a station through the factory, then reproduces, finds the root cause and fixes on failure |
+| **Router** | `start-value-stream`: picks the stream (new product, change, consolidation, incident, analysis), works out which repo each step runs in, walks the steps and approvals |
+| **Stations** | `run-station`: runs a step through the factory; reproduces and finds the root cause on failure |
 | **Git** | `work-on-branch` |
-| **Discover** | `collect-snowflake-context`, `find-source`, `find-sql-database-source` |
-| **Ingest** | `create-and-update-verified-source`, `create-rest-api-pipeline`, `create-sql-database-pipeline`, `create-filesystem-pipeline`, `setup-secrets`, `setup-snowflake-destination`, `validate-data`, `migrate-existing-tables` |
-| **Model** | `create-ontology`, `generate-cdm`, `create-transformation`, `debug-transformation` |
-| **Serve** | `create-snowflake-semantic-view`, `check-ai-readiness`, `create-cortex-agent` |
-| **Operate** | `schedule-in-airflow`, `create-snowflake-dynamic-tables`, `dbt-projects-on-snowflake`, `delegate-to-cortex-code` |
+| **Discover** | `collect-snowflake-context` (read-only role, no classified schemas), `find-source`, `find-sql-database-source` |
+| **Ingest** (ingestion repo) | `create-rest-api-pipeline`, `create-sql-database-pipeline`, `create-filesystem-pipeline`, `create-and-update-verified-source`, `setup-secrets` (SSO and key-pair, no passwords), `setup-snowflake-destination` (personal dev schemas, frozen prod columns), `validate-data`, `migrate-existing-tables` |
+| **Model** (dbt repo) | `create-ontology`, `generate-cdm`, `create-transformation` (Snowflake dev, slim CI, contracts, exposures), `debug-transformation` (Snowflake causes) |
+| **Protect** (dbt repo) | `check-sources-against-raw`, `impact-analysis` |
+| **Consolidate** | `reconcile-builds`: proves a v1 matches the builds it replaces |
+| **Operate** (ingestion repo) | `schedule-in-airflow`: ingestion DAG → Dataset → dbt DAG, as Kubernetes pods |
 
-The capability skills are a first draft and haven't been reviewed yet. Check the
-Snowflake SQL in the semantic view, agent and dbt Projects skills against the current
-docs before you rely on them.
+Shelved for later (not loaded): semantic views, Cortex agents, AI readiness,
+Cortex Code delegation, dynamic tables and dbt Projects on Snowflake. See
+`shelved/README.md`.
+
+The capability skills still need review against real repos. Check them on the
+pilot before relying on them.
 
 ## Install
 

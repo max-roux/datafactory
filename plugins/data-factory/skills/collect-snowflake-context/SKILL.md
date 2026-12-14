@@ -1,48 +1,49 @@
 ---
 name: collect-snowflake-context
-description: Before building anything, check Snowflake (and the repo) for data, models, semantic views or agents that already cover the requested entity, then ask the user whether to reuse, extend or build new. Use at the start of any new source or model request.
+description: Before building anything, look for existing tables, models and published data products that already cover the request - in the repos and in Snowflake with the read-only Claude role, never touching classified schemas - then ask whether to reuse, extend or build new. Use at the start of any new source, model or data product request.
 ---
 
 # Collect Snowflake context
 
-Goal: avoid building a second copy of something that already exists.
+Goal: don't build a second copy of something that already exists, and don't cross
+into data Claude must not see.
 
-## 1. Search the repo first (cheap)
+## Before any query
 
-- `grep -ri "<entity>" models/ pipelines/ snowflake/ dags/` (adapt to repo layout)
-- Look at `models/**/schema.yml`, `sources.yml`, existing dlt pipelines, DAGs.
+Read `## Platform → Snowflake` in CLAUDE.md:
+- `claude_read_only` is the only role you query with. If it's missing, ask.
+  Never use a developer, service or admin role for discovery.
+- `classified_schemas`: never select from, describe or sample these. If a
+  search result lands in one, report the object's name only and stop there.
 
-## 2. Search Snowflake (read-only)
+## 1. Repos first (cheap)
 
-Use the user's read-only connection (`snow sql -c <conn> -q "..."` or the
-Snowflake MCP if connected). Never use an admin role for discovery.
+- In this repo and its `paired_repo`: grep models, `sources.yml`, contracts
+  (`specs/*/contract.toml`), DAGs and exposures for the entity.
+- Published data products from other teams: their marts with enforced contracts.
+  Reusing them means declaring them as **sources**.
+
+## 2. Snowflake, metadata only
 
 ```sql
--- tables / views whose name or comment mentions the entity
+USE ROLE <claude_read_only>;
 SELECT table_catalog, table_schema, table_name, table_type, row_count, last_altered, comment
 FROM <db>.information_schema.tables
-WHERE table_name ILIKE '%<entity>%' OR comment ILIKE '%<entity>%'
+WHERE (table_name ILIKE '%<entity>%' OR comment ILIKE '%<entity>%')
+  AND table_schema NOT IN (<classified_schemas>)
 ORDER BY last_altered DESC;
-
--- columns that look like the entity's natural key
-SELECT table_schema, table_name, column_name
-FROM <db>.information_schema.columns
-WHERE column_name ILIKE '%<key_hint>%';
-
-SHOW SEMANTIC VIEWS IN ACCOUNT;      -- may need LIKE '%<entity>%'
-SHOW AGENTS IN ACCOUNT;              -- if Cortex Agents are used
-SHOW DYNAMIC TABLES IN DATABASE <db>;
 ```
+Look at column names the same way. Sample rows (`LIMIT 20`) only from
+non-classified schemas, and only when the shape matters.
 
-Repeat for each database the user names. If `information_schema` access is
-denied, say which role you used and ask; don't escalate.
+If access is denied, say which role you used and what was denied. Never escalate
+or try another role.
 
 ## 3. Report and ask
 
-Summarise in a short table: object, location, freshness (`last_altered`), rows,
-owner/source if known. Then ask one question:
+Give a short table: object, owner or domain, freshness, rows, whether it's a
+published product with a contract. Then ask one question:
 
-> I found X. Should I **reuse** it, **extend** it, or **build new** alongside it?
+> Reuse it (as a source), extend it (in its owner's repo), or build new?
 
-Record the answer in `docs/builds/<source>.md`. If nothing is found, say so and
-continue to `find-source`.
+Extending another team's product means a PR to their repo, not a copy in yours.

@@ -1,17 +1,17 @@
 ---
 name: create-ontology
-description: Write or update a business ontology (ontology.md) - entities, definitions, identifiers, relationships, states, metrics, business questions and synonyms - with the user, grounded in the loaded raw data. Use before designing a gold layer or semantic view, or when business terms are unclear.
+description: Write or update a business ontology (ontology.md) - entities, definitions, identifiers, relationships, states, metrics, business questions and synonyms - with the user, grounded in the loaded raw data. Use before designing a gold layer or a published data product, or when business terms are unclear.
 ---
 
 # Create ontology
 
 The ontology is the contract between business language and data. Everything
-downstream (CDM, dbt models, semantic view, agent) is derived from it.
+downstream (CDM, dbt models, contracts on published marts) is derived from it.
 
 ## Inputs
 
 - The user's description of the business process and the questions they want answered
-- Raw tables and validation findings (`docs/builds/<source>.md`)
+- Raw tables and validation findings (run records and `specs/<source>/` in the ingestion repo)
 - Any existing ontology or glossary in the repo (extend it, don't fork it)
 
 ## Output: `docs/ontology/<domain>.md`
@@ -57,5 +57,5 @@ downstream (CDM, dbt models, semantic view, agent) is derived from it.
 1. Draft from the data and the user's words. Mark every inferred definition as *assumed*.
 2. Ask the user to confirm metric definitions and "open/closed"-type rules — these
    are where answers go wrong.
-3. Keep 5–15 business questions; they drive `check-ai-readiness` later.
+3. Keep 5–15 business questions; they become the acceptance checks for the product and the consumer aggregates in `reconcile-builds`.
 4. Commit once approved: `docs: add <domain> ontology`.

@@ -24,7 +24,7 @@ description: Decide how to ingest a new SaaS/API/file source with dlt - verified
 
 ## 3. Read the source's own docs
 
-Use WebFetch on the official API reference. Capture, in `docs/builds/<source>.md`:
+Use WebFetch on the official API reference. Capture, in `specs/<source>/source-plan.md` (ingestion repo):
 
 - Base URL pattern and auth
 - Endpoints for each entity, pagination style (offset, cursor, link header, page number)

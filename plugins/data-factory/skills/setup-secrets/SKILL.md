@@ -1,49 +1,75 @@
 ---
 name: setup-secrets
-description: Set up dlt credentials safely - write a secrets template with placeholders, make sure real secrets are git-ignored, and let the user fill them in; also covers env vars and Airflow. Use whenever a pipeline needs source or destination credentials.
+description: Set up credentials for dlt, dbt and Airflow without passwords - SSO in the browser for people, key-pair for service users with keys held in the vault and injected at runtime. Writes templates only; never handles real secrets. Use whenever a pipeline, dbt profile or DAG needs Snowflake or source credentials.
 ---
 
 # Set up secrets
 
-**Claude never writes, reads back, echoes or commits real credentials.** The
-user types them in. Claude only writes placeholders.
+**Claude never writes, reads, echoes or commits real credentials.** It writes
+templates with placeholders. People fill in their own, and the platform injects
+service credentials. The guard hook blocks secrets files and secret-looking
+content.
+
+Read `## Platform → Authentication` in the project's CLAUDE.md first. If it's
+missing, ask.
+
+## The model
+
+| Who | How they authenticate | Where the secret lives |
+|---|---|---|
+| A person, on a laptop | SSO: `authenticator = "externalbrowser"` | Nowhere: the browser handles it |
+| CI, Airflow (service users) | Key-pair | The vault named in CLAUDE.md, injected into the pod as an env var or mounted file |
+| Source systems (APIs, databases) | Whatever the source supports, as a service account | The same vault |
+
+**No passwords for Snowflake, anywhere.** If a template needs a password field,
+something is wrong: stop and say so.
+
+## Ingestion repo (dlt)
+
+`.dlt/secrets.toml.example` (committed) for people:
+```toml
+[destination.snowflake.credentials]
+database = "<DEV_DB from CLAUDE.md>"
+host = "<account from CLAUDE.md>"
+username = "<your user>"
+role = "<developer role>"
+warehouse = "<dev warehouse>"
+authenticator = "externalbrowser"
+```
+Services get the same keys as environment variables, injected by the platform:
+`DESTINATION__SNOWFLAKE__CREDENTIALS__USERNAME`, `…__PRIVATE_KEY` (and
+`…__PRIVATE_KEY_PASSPHRASE` if the key is encrypted). List them in the PR. Never
+put their values anywhere in the repo.
+
+## dbt repo
+
+`profiles.yml` (committed, no secrets):
+```yaml
+dev:
+  type: snowflake
+  authenticator: externalbrowser
+  user: "{{ env_var('SNOWFLAKE_USER') }}"
+  # account, role, warehouse, database and schema from CLAUDE.md, via env_var with defaults
+prod:
+  type: snowflake
+  user: "{{ env_var('SNOWFLAKE_SERVICE_USER') }}"
+  private_key: "{{ env_var('SNOWFLAKE_PRIVATE_KEY') }}"
+  # private_key_passphrase only if the key is encrypted
+```
+
+## Airflow
+
+Pods get secrets from the vault through the platform's mechanism (named in
+CLAUDE.md, e.g. Kubernetes secrets synced from the vault). The DAG only
+references the secret's name, never its value.
 
 ## Steps
 
-1. Ensure `.gitignore` has `.dlt/secrets.toml` (and `.env`). Commit that first if missing.
-2. Write `.dlt/secrets.toml.example` (committed) with every key the pipeline needs:
+1. Make sure `.gitignore` covers `.dlt/secrets.toml`, `.env` and `.env.*`.
+2. Write or refresh the `.example` file and the env-var list in the README.
+3. Tell the person what to fill in locally (SSO needs only their username), and
+   which service secrets the platform team must create in the vault.
+4. Test with a run, not by opening the secrets file.
 
-   ```toml
-   [sources.servicenow]
-   instance = "<your-instance>"        # non-secret values can go to config.toml instead
-   username = "<fill-me>"
-   password = "<fill-me>"
-
-   [destination.snowflake.credentials]
-   database = "<ANALYTICS>"
-   host = "<account_identifier>"        # e.g. orgname-accountname
-   username = "<fill-me>"
-   warehouse = "<WH_LOAD>"
-   role = "<ROLE_LOADER>"
-   authenticator = "externalbrowser"    # SSO for dev; use key-pair for service users
-   # private_key = "<fill-me>"          # key-pair auth (PEM, base64 or path depending on dlt version)
-   # private_key_passphrase = "<fill-me>"
-   ```
-3. Tell the user: `cp .dlt/secrets.toml.example .dlt/secrets.toml` and fill in values.
-   Wait for them to confirm. Don't open the file afterwards; test with a run instead.
-4. Non-secret settings (instance names, start dates, dataset names) go in
-   `.dlt/config.toml`, which is committed.
-
-## Other environments
-
-- **Env vars** (CI, containers): sections joined by `__`, upper-case, e.g.
-  `DESTINATION__SNOWFLAKE__CREDENTIALS__PASSWORD`, `SOURCES__SERVICENOW__PASSWORD`.
-- **Airflow**: dlt reads a TOML blob from the Airflow Variable `dlt_secrets_toml`,
-  or use a secrets backend. The user/platform team sets it — list the keys in the PR.
-- **Snowpark Container Services**: source creds in Snowflake Secrets; the Snowflake
-  destination uses the service's own identity, so no Snowflake password at all.
-
-## If a secret leaks into git
-
-Stop, tell the user immediately, and recommend rotating the credential. Rewriting
-history is the user's call.
+If a secret ever reaches git, stop, tell the person, and recommend rotating the
+key. Rewriting history is their call.

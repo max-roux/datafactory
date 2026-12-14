@@ -1,56 +1,60 @@
 ---
 name: setup-snowflake-destination
-description: Prepare and run the first dlt load into Snowflake - target database/schema, role and grants, identifier casing, column types, schema contracts and staging - after the pipeline is validated on DuckDB. Use when promoting a pipeline from DuckDB to Snowflake.
+description: Point a dlt pipeline at Snowflake the way the platform expects - personal dev schema for branch work, prod raw written only by the scheduled DAG, frozen column contracts in prod, grants written for the platform team. Use when promoting an ingestion pipeline from DuckDB to Snowflake.
 ---
 
-# Set up Snowflake destination
+# Set up the Snowflake destination (ingestion repo)
 
-## Before the first load (decide with the user)
+Read `## Platform → Snowflake` in CLAUDE.md first: databases, dev schema pattern,
+roles and warehouses. Never guess a database or role name.
 
-| Decision | Default | Notes |
-|---|---|---|
-| Database / schema | `ANALYTICS.<SOURCE>` | `dataset_name` becomes the schema |
-| Role / warehouse | loader role, small load WH | needs USAGE on DB/WH, CREATE TABLE in schema |
-| Identifier casing | dlt default (case-insensitive, upper-case in Snowflake) | don't mix quoted lower-case names |
-| Types | review inferred schema | set hints for decimals, timestamps, ids stored as text |
-| Schema contract | `evolve` in dev, stricter in prod | catches upstream drift |
-| Staging | none for small loads | S3/Azure/internal stage for large loads |
+## Environments
 
-Check grants with the user's role (read-only):
-```sql
-SHOW GRANTS TO ROLE <ROLE_LOADER>;
-```
-If something is missing, write the GRANT statements for an admin — don't run them.
+| Where | Database | Schema (dlt `dataset_name`) | Who writes it |
+|---|---|---|---|
+| Laptop / branch | dev database | personal: the `dev_schema_pattern`, e.g. `CLM_RAW_MAX` | the developer, with the developer role |
+| CI | dev database | `<SOURCE>_RAW_CI_<build id>`, dropped after | the CI service user |
+| Prod | prod database | `<SOURCE>_RAW` | **only the scheduled Airflow DAG** |
 
-## Lock down types and contracts
+Branch work never writes to the prod database. The factory's gate on
+`DLT_DESTINATION=snowflake` covers dev loads. Prod loads only happen in Airflow,
+after merge.
 
-Review the DuckDB schema first: `dlt pipeline <name> schema` (or `info`). Then set hints:
-
+Make the dataset name come from the environment, not from code:
 ```python
-source.<resource>.apply_hints(
-    columns={
-        "sys_id": {"data_type": "text", "nullable": False},
-        "opened_at": {"data_type": "timestamp"},
-        "amount": {"data_type": "decimal", "precision": 18, "scale": 2},
-    },
-)
-info = pipeline.run(
-    source,
-    schema_contract={"tables": "evolve", "columns": "evolve", "data_type": "freeze"},
-)
+dataset_name=os.getenv("DLT_DATASET", f"{SOURCE}_raw_{getpass.getuser()}")
 ```
 
-For prod, propose `columns: "freeze"` once the schema is stable.
+## Types and contracts
 
-## First load
+1. Review the schema dlt inferred on DuckDB (`dlt pipeline <name> schema`) and set
+   column hints for keys, decimals and timestamps.
+2. Schema contracts:
+   - dev: `{"tables": "evolve", "columns": "evolve", "data_type": "freeze"}`
+   - prod: `{"tables": "evolve", "columns": "freeze", "data_type": "freeze"}`
 
-1. `DLT_DESTINATION=snowflake python pipelines/<name>_pipeline.py`
-2. Check `load_info` for failed jobs.
-3. Run `validate-data` against Snowflake and compare with the DuckDB numbers.
-4. Record database, schema, table list and row counts in `docs/builds/<source>.md`.
+   With columns frozen in prod, an upstream change fails the load loudly instead of
+   silently changing what the dbt repo reads. Pair this with the dbt repo's
+   `check-sources-against-raw`.
+3. Record the raw contract in `specs/<source>/contract.toml`. The ingestion repo
+   owns it.
 
-## Dev / prod separation
+## Roles and grants
 
-Use a different `dataset_name` (e.g. `<SOURCE>_DEV`) or database for branch
-work, so a branch never writes into the prod schema. Promotion to prod happens
-via the scheduled run after merge, not from a laptop.
+- Discovery uses the **Claude read-only role** (`collect-snowflake-context`).
+- Dev loads use the developer role. Prod loads use the loader service role, with
+  key-pair (`setup-secrets`).
+- Claude never runs GRANT, CREATE ROLE or other account-level statements. It
+  writes them in the PR for the grants owner named in CLAUDE.md:
+  ```sql
+  GRANT USAGE ON DATABASE <PROD_DB> TO ROLE <transformer_service>;
+  GRANT SELECT ON ALL TABLES IN SCHEMA <PROD_DB>.<SOURCE>_RAW TO ROLE <transformer_service>;
+  GRANT SELECT ON FUTURE TABLES IN SCHEMA <PROD_DB>.<SOURCE>_RAW TO ROLE <transformer_service>;
+  ```
+
+## First load to dev
+
+1. `uv run python tools/factory.py run ingest-dev validate-dev` on DuckDB.
+2. `DLT_DESTINATION=snowflake …`: the gate checks the DuckDB records first.
+3. Run `validate-data` against the dev schema and compare it with DuckDB.
+4. Record database, schema, tables and row counts in the PR.

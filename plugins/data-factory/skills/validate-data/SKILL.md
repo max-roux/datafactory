@@ -50,5 +50,5 @@ incident        67 rows  PK ok  14 cols  priority labels 100%  fresh 2h
 sys_user_group  52 rows  PK ok
 FINDINGS: assignment_group holds sys_id → join sys_user_group in the model
 ```
-Append the report to `docs/builds/<source>.md`. When comparing DuckDB with
+Paste the report into the PR; the validate-dev run record keeps the pass/fail. When comparing DuckDB with
 Snowflake, show both columns side by side.

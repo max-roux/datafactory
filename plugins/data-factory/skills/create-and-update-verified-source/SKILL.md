@@ -11,7 +11,7 @@ description: Scaffold a dlt verified source (dlt init <source> duckdb), adapt it
    source code into `<source>/` and writes `.dlt/config.toml` and a
    `.dlt/secrets.toml` template.
 2. Record the source version (from the scaffold or its `README`) in
-   `docs/builds/<source>.md` and in a comment at the top of the pipeline file.
+   `specs/<source>/source-plan.md` and in a comment at the top of the pipeline file.
 3. Read the scaffolded source code before changing it: which resources exist,
    which are selected by default, how incremental loading and auth work.
 4. Write `pipelines/<source>_pipeline.py` that:

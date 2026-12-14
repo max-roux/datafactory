@@ -34,13 +34,13 @@ Table dim_assignment_group {
 ## Rules
 
 - Every fact states its **grain** in a Note.
-- Surrogate keys: deterministic hash of the natural key (`dbt_utils.generate_surrogate_key`).
+- Surrogate keys: deterministic hash of the natural key, using the repo's key macro if it has one, else `md5(cast(<key> as varchar))`. No `dbt_utils` unless it's vendored (CLAUDE.md).
 - Every FK is `not null`; each dimension gets an **UNKNOWN** member (key `'-1'` or
   `'UNKNOWN'`) so facts never carry NULL FKs.
 - Small code/label sets (priority, state, category) become their own dimensions
   built from the lookup/choice table, not hard-coded CASE statements.
 - Timestamps: pick one timezone convention and say it in the Project note.
-- Name things in the ontology's language; synonyms go to the semantic view, not column names.
+- Name things in the ontology's language; synonyms go in the ontology and column descriptions, not in column names.
 
 ## Steps
 

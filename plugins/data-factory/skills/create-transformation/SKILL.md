@@ -1,84 +1,74 @@
 ---
 name: create-transformation
-description: Build the gold layer as dbt models (staging → intermediate → marts) from an approved CDM, with UNKNOWN members, surrogate keys and tests, running on DuckDB first and Snowflake second. Use after generate-cdm, or when adding facts/dimensions to an existing dbt project.
+description: Build or change dbt models in a team's dbt repo following that repo's own conventions (read from CLAUDE.md), developing in a personal Snowflake dev schema, building only what changed plus downstream, with tests, enforced contracts on published marts and exposures for consumers. Use for any new or changed dbt model.
 ---
 
-# Create transformation (dbt)
+# Create a transformation (dbt repo)
 
-Default is dbt (the repo's standard). Use dlt Python transformations only if
-the user asks.
+## 0. Read before writing
 
-## Layout (follow the repo's existing conventions if they differ)
+- `## Platform → dbt` in CLAUDE.md: dbt version, **conventions** (layer names,
+  prefixes, materialisations), vendored packages, `prod_manifest`.
+- Three existing models in the same layer and folder: copy their style, don't
+  invent one.
+- The spec and data model for the product (`create-ontology`, `generate-cdm`).
 
+Don't assume `dbt_utils` or any other package. Use a macro only if it's vendored
+in the repo (see `packages:` in CLAUDE.md). Otherwise write the SQL, for example
+surrogate keys as `md5(cast(<key> as varchar))`, or the repo's own key macro if
+there is one.
+
+## 1. Where it runs
+
+| Target | Where | Used for |
+|---|---|---|
+| `dev` | Snowflake dev database, personal schema (`dev_schema_pattern`), SSO | Claude and developers on a branch |
+| `ci` | Snowflake dev database, schema per build | PR checks |
+| `prod` | Prod database | **Only the scheduled Airflow run.** Gated for everyone else |
+
+No DuckDB in the dbt repo: raw data and other teams' marts live in Snowflake.
+
+## 2. Build only what changed
+
+If `prod_manifest` is set, download it to `prod-state/`, then:
+```bash
+dbt build --target dev --select state:modified+ --defer --state prod-state
 ```
-models/
-  staging/<source>/
-    _<source>__sources.yml     # dlt dataset as a dbt source
-    stg_<source>__incident.sql # rename, cast, no joins
-  intermediate/<domain>/
-    int_incident__labelled.sql # joins to lookups, business rules
-  marts/<domain>/
-    fact_incident.sql
-    dim_assignment_group.sql
-    _<domain>__models.yml      # descriptions + tests
+Unchanged parents are read from prod, so you build and test only your change and
+everything downstream of it.
+
+If `prod_manifest` is `UNKNOWN`, build the domain folder instead:
+```bash
+dbt build --target dev --select <domain folder>+
 ```
+It's slower but correct. Say in the PR that slim CI isn't available yet.
 
-## Profiles: DuckDB dev, Snowflake prod
+Run builds through the factory (`run-station transform-dev`) so they leave records.
 
-```yaml
-# profiles.yml (no secrets — env vars)
-my_project:
-  target: dev
-  outputs:
-    dev:
-      type: duckdb
-      path: "{{ env_var('DUCKDB_PATH', '<pipeline_name>.duckdb') }}"
-      schema: dev
-    prod:
-      type: snowflake
-      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
-      user: "{{ env_var('SNOWFLAKE_USER') }}"
-      authenticator: externalbrowser
-      role: "{{ env_var('SNOWFLAKE_ROLE') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
-      database: ANALYTICS
-      schema: "{{ env_var('DBT_SCHEMA', 'dbt_' ~ env_var('USER', 'dev')) }}"
-```
+## 3. What every change ships with
 
-Keep SQL portable between DuckDB and Snowflake: prefer dbt cross-db macros
-(`dbt.dateadd`, `dbt.datediff`, `dbt.safe_cast`) and `dbt_utils`.
+- Tests: `unique` and `not_null` on every primary key; `relationships` on every
+  foreign key; `accepted_values` on small code sets.
+- **Published marts** (anything another team or tool consumes) get an enforced
+  contract:
+  ```yaml
+  models:
+    - name: <mart>
+      config:
+        contract: {enforced: true}
+      columns:
+        - name: <col>
+          data_type: <snowflake type>
+          constraints: [{type: not_null}]
+  ```
+  A breaking change to a contracted model (a removed or renamed column, or a
+  changed type) is a new model version, not an edit. Flag it with
+  `impact-analysis`.
+- Exposures for every known consumer (app, notebook, dashboard, other team), so
+  impact analysis can see them.
+- Descriptions on models and published columns.
 
-## Patterns
+## 4. Before the PR
 
-**Dimension with UNKNOWN member**
-```sql
-select * from (
-    select {{ dbt_utils.generate_surrogate_key(['sys_id']) }} as assignment_group_key,
-           name as assignment_group_name
-    from {{ ref('stg_servicenow__sys_user_group') }}
-)
-union all
-select * from (
-    select 'UNKNOWN' as assignment_group_key, 'Unassigned' as assignment_group_name
-)
-```
-Wrap each side of a top-level `UNION ALL` in `select * from (...)` — some
-contexts need the model to be a single SELECT.
-
-**Fact FK with fallback**
-```sql
-coalesce(g.assignment_group_key, 'UNKNOWN') as assignment_group_key
-```
-
-## Tests (in `_<domain>__models.yml`)
-
-- PK: `unique`, `not_null`
-- Every FK: `not_null` + `relationships` to its dimension
-- Accepted values for small code sets
-- One row-count or recency test on the fact (`dbt_utils.recency` or similar)
-
-## Run order
-
-1. `dbt build --target dev --select +fact_incident` (DuckDB). Fix until green.
-2. `dbt build --target prod --select +fact_incident` against the branch schema in Snowflake.
-3. Report: rows per model, 0 orphan FKs, 0 duplicate grains. On failure use `debug-transformation`.
+Run `impact-analysis` and paste its report into the PR. The prod run happens after
+merge, in Airflow. Never from a laptop.

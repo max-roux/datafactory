@@ -41,4 +41,4 @@ Use the engine's catalog (`information_schema.tables/columns`, `sys.tables`,
 - **Reflection**: `reflection_level="full_with_precision"` when numeric precision matters.
 - Tables with no incremental column and > ~10M rows: flag to the user (CDC or chunked replace).
 
-Write the plan to `docs/builds/<source>.md` and hand off to `create-sql-database-pipeline`.
+Write the plan to `specs/<source>/source-plan.md` in the ingestion repo and hand off to `create-sql-database-pipeline`.
