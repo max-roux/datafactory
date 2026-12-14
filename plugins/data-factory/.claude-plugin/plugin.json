@@ -1,0 +1,17 @@
+{
+  "name": "data-factory",
+  "displayName": "Data Factory",
+  "version": "0.1.0",
+  "description": "Stations, guard hooks and skills for building data products with dlt, dbt, Airflow and Snowflake on a git branch.",
+  "author": {
+    "name": "Maxime Roux"
+  },
+  "keywords": [
+    "data-engineering",
+    "dlt",
+    "dbt",
+    "snowflake",
+    "airflow",
+    "factory"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "data-factory",
+  "description": "Data factory: the plugin that runs data-product value streams as stations with gates.",
+  "owner": { "name": "Maxime Roux" },
+  "plugins": [
+    {
+      "name": "data-factory",
+      "source": "./plugins/data-factory",
+      "description": "Station skills, guard hooks and standards for dlt + dbt + Airflow + Snowflake data products."
+    }
+  ]
+}

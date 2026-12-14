@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory run record",
+  "description": "One run of one station, written by tools/factory.py to runs/<branch>/<timestamp>-<station>.json",
+  "type": "object",
+  "required": ["schema", "station", "status", "branch", "commit", "fingerprint", "started_at", "finished_at", "actor"],
+  "properties": {
+    "schema": { "const": 1 },
+    "station": { "type": "string", "description": "Station name from factory.toml, or a gate name for a human approval" },
+    "value_stream": { "type": ["string", "null"] },
+    "status": { "enum": ["passed", "failed"] },
+    "branch": { "type": "string" },
+    "commit": { "type": "string", "description": "HEAD sha when the station ran" },
+    "fingerprint": { "type": "string", "description": "sha256 of HEAD + uncommitted diff + untracked files (excluding runs/)" },
+    "actor": { "enum": ["claude", "human", "ci"], "description": "From FACTORY_ACTOR, CI or CLAUDECODE" },
+    "user": { "type": "string" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": "string", "format": "date-time" },
+    "duration_s": { "type": "number" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["command", "exit_code", "status"],
+        "properties": {
+          "command": { "type": "string" },
+          "exit_code": { "type": "integer" },
+          "status": { "enum": ["passed", "failed"] },
+          "duration_s": { "type": "number" }
+        }
+      }
+    },
+    "outputs": { "type": "array", "items": { "type": "string" } },
+    "note": { "type": ["string", "null"], "description": "For human gates: who approved and on what evidence" }
+  }
+}
