@@ -1,18 +1,21 @@
 ---
 name: ontology
-description: Write or update a business ontology (entities, identifiers, relationships, states, metrics, questions, synonyms) grounded in the loaded raw data. Use before designing a gold layer or a data product, or when business terms are unclear.
+description: Write or update a business ontology (entities, identifiers, grain, relationships, states, metrics, questions) in GLOSSARY.md's terms, grounded in the loaded raw data. Use before designing a gold layer or a data product, or when business terms are unclear.
 ---
 
 # Create ontology
 
-The ontology is the contract between business language and data. Everything
-downstream (CDM, dbt models, contracts on published marts) is derived from it.
+The ontology models a domain in the words of `GLOSSARY.md`: identifiers, grain,
+relationships, states, metrics and the questions it must answer. It never defines a
+term itself; the glossary does. Everything downstream (CDM, dbt models, contracts on
+published marts) is derived from it.
 
 ## Inputs
 
 - The user's description of the business process and the questions they want answered
 - Raw tables and validation findings (run records and `specs/<source>/` in the ingestion repo)
-- Any existing ontology or glossary in the repo (extend it, don't fork it)
+- `GLOSSARY.md`: the terms the ontology uses
+- Any existing ontology in the repo (extend it, don't fork it)
 
 ## Output: `docs/ontology/<domain>.md`
 
@@ -21,14 +24,13 @@ downstream (CDM, dbt models, contracts on published marts) is derived from it.
 
 ## Entities
 ### Incident
-- Definition: an unplanned interruption reported by a user or monitor.
+- Term: [Incident](../../GLOSSARY.md#incident)
 - Identifier: `sys_id` (source), `incident_key` (warehouse)
 - Grain: one row per incident
 - Attributes: number, short description, opened_at, resolved_at, state, priority, category
-- Synonyms: ticket, case, issue
 
 ### Assignment group
-- Definition: the team responsible for resolving an incident. Synonyms: team, queue
+- Term: [Assignment group](../../GLOSSARY.md#assignment-group)
 
 ## Relationships
 - Incident → Assignment group: many-to-one, optional (may be unassigned)
@@ -54,7 +56,10 @@ downstream (CDM, dbt models, contracts on published marts) is derived from it.
 
 ## Steps
 
-1. Draft from the data and the user's words. Mark every inferred definition as *assumed*.
+1. Draft from the data and the user's words. Link every entity to its glossary term. For a
+   term the glossary doesn't have yet, call the Skill tool with
+   `mattpocock-skills:domain-modeling` to add it, then link it. Mark every inferred
+   rule as *assumed*.
 2. Ask the user to confirm metric definitions and "open/closed"-type rules — these
    are where answers go wrong.
 3. Keep 5–15 business questions; they become the acceptance checks for the product and the consumer aggregates in `reconcile`.

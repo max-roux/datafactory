@@ -18,8 +18,8 @@ Seed the design tree with these branches:
 - **Freshness**
 - **Out of scope**
 
-Record new terms in `CONTEXT.md`: call the Skill tool with `mattpocock-skills:domain-modeling`.
-Record hard-to-reverse choices as ADRs.
+Record new terms in `GLOSSARY.md` and hard-to-reverse choices as ADRs in `docs/adr/`:
+call the Skill tool with `mattpocock-skills:domain-modeling`.
 
 Done when the frontier is empty and every metric has a worked example.
 Then write `specs/<product>/spec.md` from `specs/_template.md`.

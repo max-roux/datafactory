@@ -10,7 +10,7 @@ description: Design, create and verify a Snowflake semantic view over the gold l
 From the ontology and CDM, list:
 - Logical tables (one per fact/dimension) with primary keys
 - Relationships (fact FK → dimension PK)
-- Dimensions with **comments** and **synonyms** (from the ontology)
+- Dimensions with **comments** and **synonyms** (from `GLOSSARY.md`)
 - Facts (row-level expressions) and metrics (aggregates) with exact definitions
 - Filters encoded as metrics/dimensions (e.g. `is_open`, `critical_backlog`)
 - 3–5 verified queries if the account supports them
