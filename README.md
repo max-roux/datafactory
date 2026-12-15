@@ -51,17 +51,15 @@ hard-code organisation-specific values.
 Each domain has **two repos**: an ingestion and orchestration repo (dlt, raw
 contracts, Airflow DAGs) and a dbt repo (models, contracts on published marts).
 
-| Layer | Skills |
+| Group | Skills |
 |---|---|
-| **Router** | `start-value-stream`: picks the stream (new product, change, consolidation, incident, analysis), works out which repo each step runs in, walks the steps and approvals |
-| **Stations** | `run-station`: runs a step through the factory; reproduces and finds the root cause on failure |
-| **Git** | `work-on-branch` |
-| **Discover** | `collect-snowflake-context` (read-only role, no classified schemas), `find-source`, `find-sql-database-source` |
-| **Ingest** (ingestion repo) | `create-rest-api-pipeline`, `create-sql-database-pipeline`, `create-filesystem-pipeline`, `create-and-update-verified-source`, `setup-secrets` (SSO and key-pair, no passwords), `setup-snowflake-destination` (personal dev schemas, frozen prod columns), `validate-data`, `migrate-existing-tables` |
-| **Model** (dbt repo) | `create-ontology`, `generate-cdm`, `create-transformation` (Snowflake dev, slim CI, contracts, exposures), `debug-transformation` (Snowflake causes) |
-| **Protect** (dbt repo) | `check-sources-against-raw`, `impact-analysis` |
-| **Consolidate** | `reconcile-builds`: proves a v1 matches the builds it replaces |
-| **Operate** (ingestion repo) | `schedule-in-airflow`: ingestion DAG → Dataset → dbt DAG, as Kubernetes pods |
+| specify | gap |
+| discover | `discover-collect-snowflake-context`, `discover-find-source`, `discover-find-sql-database-source` |
+| ingest | `ingest-create-rest-api-pipeline`, `ingest-create-sql-database-pipeline`, `ingest-create-filesystem-pipeline`, `ingest-create-and-update-verified-source`, `ingest-setup-snowflake-destination`, `ingest-validate-data`, `ingest-migrate-existing-tables` |
+| transform | `transform-create-ontology`, `transform-generate-cdm`, `transform-create-transformation`, `transform-debug-transformation`, `transform-check-sources-against-raw`, `transform-impact-analysis` |
+| serve | gap |
+| analyse | gap |
+| platform | `platform-start-value-stream`, `platform-run-station`, `platform-work-on-branch`, `platform-setup-secrets`, `platform-schedule-in-airflow`, `platform-reconcile-builds` |
 
 Shelved for later (not loaded): semantic views, Cortex agents, AI readiness,
 Cortex Code delegation, dynamic tables and dbt Projects on Snowflake. See

@@ -26,7 +26,7 @@ snow dbt deploy <project_name> --source . --database ANALYTICS --schema DBT_PROJ
 EXECUTE DBT PROJECT ANALYTICS.DBT_PROJECTS.<project_name>
   ARGS = 'build --target prod --select marts.incident_backlog';
 ```
-Read the run output; on failure use `debug-transformation` locally and redeploy.
+Read the run output; on failure use `transform-debug-transformation` locally and redeploy.
 
 ## Schedule (optional)
 

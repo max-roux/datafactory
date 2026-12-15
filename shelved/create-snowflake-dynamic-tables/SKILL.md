@@ -10,7 +10,7 @@ description: Keep gold-layer models fresh with Snowflake dynamic tables (target 
 - Required freshness (target lag): `'15 minutes'`, `'1 hour'`, `'1 day'`, or `DOWNSTREAM`
 - Warehouse and expected cost (each refresh consumes credits)
 - Is incremental refresh possible? (no non-deterministic functions, supported joins/aggregates)
-- Dynamic tables vs Airflow-scheduled dbt (`schedule-in-airflow`): don't run both on the same model
+- Dynamic tables vs Airflow-scheduled dbt (`platform-schedule-in-airflow`): don't run both on the same model
 
 ## Preferred: dbt materialization
 
