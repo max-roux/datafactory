@@ -1,7 +1,13 @@
 {
   "name": "data-factory",
   "description": "Data factory: the plugin that runs data-product value streams as stations with gates.",
-  "owner": { "name": "Maxime Roux" },
+  "owner": {
+    "name": "Maxime Roux"
+  },
+  "allowCrossMarketplaceDependenciesOn": [
+    "mattpocock",
+    "knowledge-work-plugins"
+  ],
   "plugins": [
     {
       "name": "data-factory",

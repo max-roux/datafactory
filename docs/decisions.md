@@ -17,6 +17,8 @@ defaults until checked against the real platform.
 | D10 | Claude uses a dedicated read-only role for discovery and never touches classified schemas. Grants are written for the platform team, never run by Claude | to verify |
 | D11 | PR gates and CI are tool-neutral (git host not assumed) | decided |
 | D12 | All batch ingestion types stay supported; streaming (Kafka) is out of scope | decided |
-| D13 | Semantic views, Cortex agents and Snowflake-native scheduling are shelved | decided |
-| D14 | The factory repo is owned by its maintainer, private, in a personal account for now; no organisation-specific values inside it | decided |
+| D13 | Semantic views, Cortex agents and Cortex Code delegation are in the plugin (serve and platform). Snowflake-native scheduling (dynamic tables, dbt Projects on Snowflake) is out of scope and its skills are removed: Airflow schedules | decided; revived skills' SQL to verify |
+| D14 | The factory repo is owned by its maintainer and public, in a personal account (github.com/max-roux/datafactory); no organisation-specific values inside it | decided |
 | D15 | The first pilot is a consolidation: merging existing builds into one v1 data product, measured by lead time per step, first-time pass rate, Claude's share of steps, review comments, and reconciliation against today | decided |
+| D16 | How raw data lands in Snowflake (database, schema, method) is the platform's call. `to-landing` holds working defaults until then | to review |
+| D17 | Whether `publish` publishes a single mart or a whole data product | to review |

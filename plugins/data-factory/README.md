@@ -2,9 +2,9 @@
 
 This plugin runs data and analytics engineering work as stations with gates:
 
-- The router skill `platform-start-value-stream` picks the value stream from your goal: new
+- The router skill `ask-factory` picks the value stream from your goal: new
   data product, change, incident, analysis or migration.
-- `platform-run-station` runs each step through the project's `tools/factory.py`, so every run
+- `run-station` runs each step through the project's `tools/factory.py`, so every run
   leaves a record.
 - About twenty capability skills cover dlt, dbt, Snowflake and Airflow work.
 
